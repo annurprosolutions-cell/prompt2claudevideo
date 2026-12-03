@@ -1,0 +1,43 @@
+const matBody = new THREE.MeshStandardMaterial({ color: 0x8b93a1, metalness: .9, roughness: .32 });
+const matDark = new THREE.MeshStandardMaterial({ color: 0x0a0c11, metalness: .4, roughness: .5 });
+
+function makeLaptop(map) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new RoundedBoxGeometry(1.76, .05, 1.14, 4, .02), matBody); g.add(base);
+  const key = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .6), new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: .8 }));
+  key.rotation.x = -Math.PI / 2; key.position.set(0, .0265, -.1); g.add(key);
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(.55, .3), new THREE.MeshStandardMaterial({ color: 0x4a505c, metalness: .6, roughness: .4 }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(0, .0265, .38); g.add(pad);
+  const pivot = new THREE.Group(); pivot.position.set(0, .03, -.55); pivot.rotation.x = -.22; g.add(pivot);
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(1.76, 1.12, .045, 4, .02), matBody); lid.position.y = .56; pivot.add(lid);
+  const bez = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.06), matDark); bez.position.set(0, .56, .0235); pivot.add(bez);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  screen.position.set(0, .56, .0245); pivot.add(screen);
+  g.userData.screen = screen;
+  return g;
+}
+function makePhone(map) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(.46, .94, .045, 5, .06), new THREE.MeshStandardMaterial({ color: 0x1b1e25, metalness: .8, roughness: .3 })); g.add(body);
+  const bez = new THREE.Mesh(new THREE.PlaneGeometry(.43, .91), matDark); bez.position.z = .0235; g.add(bez);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.405, .876), new THREE.MeshBasicMaterial({ map, toneMapped: false })); screen.position.z = .0245; g.add(screen);
+  const isl = new THREE.Mesh(new THREE.PlaneGeometry(.11, .028), matDark); isl.position.set(0, .41, .0255); g.add(isl);
+  g.userData.screen = screen;
+  return g;
+}
+function glow(color, size) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, color); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  return m;
+}
+function shadowBlob(w, h) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = -.01; return m;
+}
+
+

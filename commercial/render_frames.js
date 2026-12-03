@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const ROOT = __dirname, FPS = 30;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.mjs': 'text/javascript' };
 const srv = http.createServer((q, s) => {
-  let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/scene.html';
+  let u = decodeURIComponent(q.url.split('?')[0]); if (u === '/') u = '/' + (process.env.PAGE || 'scene.html');
   const f = path.join(ROOT, u); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); }
   s.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); s.end(fs.readFileSync(f));
 });

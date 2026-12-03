@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>IKN HMI Launch v3</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Cinzel:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{--acc:#2dd4bf}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#000;font-family:Inter,system-ui,sans-serif;color:#fff}
+  #gl{position:absolute;inset:0}
+  .t{position:absolute;opacity:0;will-change:transform,opacity;text-shadow:0 4px 28px rgba(0,0,0,.7);transform-origin:left center}
+  .big{font-weight:900;line-height:1.04;letter-spacing:-.02em}
+  .glowtxt{text-shadow:0 0 30px rgba(120,200,255,.8),0 4px 30px rgba(0,0,0,.6)}
+  .step{display:flex;align-items:center;gap:20px;font-size:36px;font-weight:700;white-space:nowrap}
+  .step .num{display:inline-flex;width:56px;height:56px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,.14);font-weight:800;font-size:28px}
+  .step.on .num{background:var(--acc);color:#06121f}
+  .badge{display:inline-block;border:2px solid var(--acc);color:var(--acc);border-radius:999px;padding:8px 22px;font-weight:800;letter-spacing:.14em;font-size:24px}
+  .chk{display:inline-flex;width:44px;height:44px;border-radius:50%;background:#2dd4bf;color:#06121f;align-items:center;justify-content:center;font-weight:900;font-size:26px}
+  #vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.5))}
+  #dip{position:absolute;inset:0;background:#000;opacity:1;pointer-events:none}
+  #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+</style></head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<div id="vig"></div><div id="ov"></div><div id="flash"></div><div id="dip"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module" src="/s3.js"></script>
+</body></html>
