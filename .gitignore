@@ -1,3 +1,7 @@
 output/_mix.wav
 output/preview_*.png
 __pycache__/
+commercial/frames/
+commercial/node_modules/
+commercial/preview/
+commercial/bed.wav

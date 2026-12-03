@@ -1,0 +1,291 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>IKN HMI Launch</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+  :root{--acc:#2dd4bf}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#050d1f;font-family:Inter,system-ui,sans-serif;color:#fff}
+  #bg{position:absolute;inset:0;background:
+      radial-gradient(1100px 700px at 72% 45%,color-mix(in srgb,var(--acc) 30%,transparent),transparent 70%),
+      radial-gradient(900px 600px at 10% 100%,rgba(212,175,55,.12),transparent 70%),
+      linear-gradient(160deg,#071a3a 0%,#050d1f 60%,#03060f 100%)}
+  #gl{position:absolute;inset:0}
+  .t{position:absolute;opacity:0;will-change:transform,opacity;text-shadow:0 4px 30px rgba(0,0,0,.45)}
+  .eyebrow{font-weight:600;letter-spacing:.32em;text-transform:uppercase;font-size:26px;color:rgba(255,255,255,.72)}
+  .big{font-weight:900;line-height:1.02;letter-spacing:-.02em}
+  .acc{color:var(--acc)}
+  .gold{color:#e8c25a}
+  .card{background:rgba(255,255,255,.96);border-radius:48px;box-shadow:0 30px 120px rgba(0,0,0,.5),0 0 160px rgba(45,212,191,.35);display:flex;align-items:center;justify-content:center}
+  .pill{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.35);border-radius:999px;padding:18px 44px;font-weight:800;backdrop-filter:blur(8px)}
+  .badge{display:inline-block;border:2px solid var(--acc);color:var(--acc);border-radius:999px;padding:8px 22px;font-weight:800;letter-spacing:.14em;font-size:24px}
+  #vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
+  #wipe{position:absolute;top:0;bottom:0;width:60%;left:-70%;opacity:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--acc) 55%,transparent),transparent);transform:skewX(-18deg)}
+</style></head>
+<body>
+<div id="bg"></div>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<div id="wipe"></div><div id="vig"></div>
+<div id="ov"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const W = 1920, H = 1080;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const easeIO = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// ------------------------------------------------------------------ content
+const SYS = [
+  { key: 'ezi',   acc: '#4f8ff7', name: 'e-Ziarah Ihsan', sub: 'Sistem pengurusan rekod ziarah pesakit' },
+  { key: 'nexus', acc: '#f0c85a', name: 'Nexus Ihsan',    sub: 'Sistem pengurusan rekod latihan' },
+  { key: 'surau', acc: '#2dd4bf', name: 'Surau Care HMI', sub: 'Sistem pemantauan bilik solat' },
+  { key: 'syura', acc: '#a78bfa', name: 'SyuraDocs',      sub: 'Sistem pengurusan dokumen mesyuarat' },
+  { key: 'learn', acc: '#34e0a1', name: 'LearnIhsan',     sub: 'Sistem pembelajaran HMI dalam talian' },
+];
+const TOTAL = 6; // per brief ("6 Sistem dalam 1 portal"); only 5 are named in the brief
+const T = { intro: 0, hub: 7, sys0: 15, sysLen: 9, eco: 60, dev: 71, welcome: 79, end: 90 };
+
+// ------------------------------------------------------------------ renderer
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 100);
+scene.add(new THREE.DirectionalLight(0xffffff, 1.4).translateX(3).translateY(5).translateZ(4));
+
+// ------------------------------------------------------------------ textures
+const loader = new THREE.TextureLoader();
+const tex = {};
+const loadTex = (n) => new Promise((res) => loader.load('/shots/' + n + '.png', (t) => {
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; tex[n] = t; res();
+}));
+const needed = [...SYS.flatMap((s) => [s.key + '-d', s.key + '-m']), 'logo-ikn'];
+
+// ------------------------------------------------------------------ devices
+const matBody = new THREE.MeshStandardMaterial({ color: 0x8b93a1, metalness: .9, roughness: .32 });
+const matDark = new THREE.MeshStandardMaterial({ color: 0x0a0c11, metalness: .4, roughness: .5 });
+
+function makeLaptop(map) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new RoundedBoxGeometry(1.76, .05, 1.14, 4, .02), matBody); g.add(base);
+  const key = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .6), new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: .8 }));
+  key.rotation.x = -Math.PI / 2; key.position.set(0, .0265, -.1); g.add(key);
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(.55, .3), new THREE.MeshStandardMaterial({ color: 0x4a505c, metalness: .6, roughness: .4 }));
+  pad.rotation.x = -Math.PI / 2; pad.position.set(0, .0265, .38); g.add(pad);
+  const pivot = new THREE.Group(); pivot.position.set(0, .03, -.55); pivot.rotation.x = -.22; g.add(pivot);
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(1.76, 1.12, .045, 4, .02), matBody); lid.position.y = .56; pivot.add(lid);
+  const bez = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.06), matDark); bez.position.set(0, .56, .0235); pivot.add(bez);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  screen.position.set(0, .56, .0245); pivot.add(screen);
+  g.userData.screen = screen;
+  return g;
+}
+function makePhone(map) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new RoundedBoxGeometry(.46, .94, .045, 5, .06), new THREE.MeshStandardMaterial({ color: 0x1b1e25, metalness: .8, roughness: .3 })); g.add(body);
+  const bez = new THREE.Mesh(new THREE.PlaneGeometry(.43, .91), matDark); bez.position.z = .0235; g.add(bez);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.405, .876), new THREE.MeshBasicMaterial({ map, toneMapped: false })); screen.position.z = .0245; g.add(screen);
+  const isl = new THREE.Mesh(new THREE.PlaneGeometry(.11, .028), matDark); isl.position.set(0, .41, .0255); g.add(isl);
+  g.userData.screen = screen;
+  return g;
+}
+function glow(color, size) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, color); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  return m;
+}
+function shadowBlob(w, h) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = -.01; return m;
+}
+
+// hero pair (section 2)
+const hero = new THREE.Group(); scene.add(hero);
+const heroLaptop = makeLaptop(null); const heroPhone = makePhone(null);
+heroLaptop.position.set(0, .03, 0); heroPhone.position.set(1.45, .47, .55); heroPhone.rotation.set(-.05, -.18, 0);
+hero.add(heroLaptop, heroPhone);
+const heroShadow = shadowBlob(4.5, 3); heroShadow.position.set(.6, -.011, .2); hero.add(heroShadow);
+const heroGlow = glow('rgba(255,255,255,.55)', 7); heroGlow.position.set(.6, .6, -1.2); hero.add(heroGlow);
+
+// ring (sections 1, 3, 5): all five systems
+const ring = new THREE.Group(); scene.add(ring);
+const ringItems = SYS.map((s, i) => {
+  const holder = new THREE.Group(); const lap = makeLaptop(null); const ph = makePhone(null);
+  ph.position.set(.95, .47, .6); ph.rotation.set(-.05, -.15, 0); ph.scale.setScalar(.85);
+  lap.position.y = .03; holder.add(lap, ph); ring.add(holder); return { holder, lap, ph, s };
+});
+const ringGlow = glow('rgba(80,200,255,.7)', 9); ringGlow.position.set(0, .3, 0); ringGlow.rotation.x = 0; scene.add(ringGlow);
+
+// emblem rings (sections 4, 5)
+const torus = new THREE.Group(); scene.add(torus);
+for (let i = 0; i < 3; i++) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(2.2 + i * .55, .012 + i * .004, 8, 160), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xe8c25a : 0x2dd4bf, transparent: true, opacity: .28 }));
+  m.rotation.x = Math.PI / 2 + i * .35; m.rotation.y = i * .6; torus.add(m);
+}
+// particles
+const N = 260; const pg = new THREE.BufferGeometry(); const pp = new Float32Array(N * 3), seeds = [];
+for (let i = 0; i < N; i++) { seeds.push([Math.random(), Math.random(), Math.random()]); }
+let s0 = 12345; const rr = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647; seeds.length = 0; for (let i = 0; i < N; i++) seeds.push([rr(), rr(), rr()]);
+pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xbfeaff, size: .035, transparent: true, opacity: .7, depthWrite: false })); scene.add(pts);
+
+// ------------------------------------------------------------------ overlay text
+const ov = document.getElementById('ov');
+const items = [];
+function T_(html, css, t0, t1, opts = {}) {
+  const d = document.createElement('div'); d.className = 't ' + (opts.cls || ''); d.style.cssText = css; d.innerHTML = html; ov.appendChild(d);
+  items.push({ d, t0, t1, fi: opts.fi ?? .6, fo: opts.fo ?? .4, dy: opts.dy ?? 36, dx: opts.dx ?? 0, sc: opts.sc ?? 0 });
+}
+// 1 intro
+T_('<img src="/shots/logo-ikn.png" style="width:340px;display:block">', 'left:790px;top:90px;', .3, 6.6, { fi: 1.1, dy: 0, sc: .15 });
+T_('Unit Hal Ehwal Islam', 'left:0;width:1920px;text-align:center;top:520px;font-size:64px;font-weight:800;', 1.6, 6.6, { cls: '' });
+T_('Institut Kanser Negara', 'left:0;width:1920px;text-align:center;top:605px;font-size:64px;font-weight:800;color:#e8c25a', 2.6, 6.6);
+T_('mempersembahkan', 'left:0;width:1920px;text-align:center;top:760px;', 4.0, 6.7, { cls: 'eyebrow' });
+// 2 hub
+T_(`<span class="acc">${TOTAL}</span> Sistem`, 'left:0;width:1920px;text-align:center;top:770px;font-size:120px;', T.hub + .4, T.hub + 7.6, { cls: 'big' });
+T_('dalam 1 Portal', 'left:0;width:1920px;text-align:center;top:905px;font-size:70px;font-weight:800;color:rgba(255,255,255,.9)', T.hub + 1.0, T.hub + 7.6);
+// 3 systems
+SYS.forEach((s, i) => {
+  const a = T.sys0 + i * T.sysLen, b = a + T.sysLen;
+  const col = `style="--acc:${s.acc}"`;
+  T_(`<span class="badge" ${col}>SISTEM ${String(i + 1).padStart(2, '0')} / ${String(SYS.length).padStart(2, '0')}</span>`, 'left:130px;top:300px;', a + .55, b - .35, { dx: -40, dy: 0 });
+  T_(`<span style="color:${s.acc}">${s.name}</span>`, 'left:130px;top:370px;width:820px;font-size:96px;', a + .75, b - .35, { cls: 'big', dx: -60, dy: 0 });
+  T_(s.sub, 'left:130px;top:610px;width:700px;font-size:42px;font-weight:600;line-height:1.3;color:rgba(255,255,255,.88)', a + 1.15, b - .35, { dx: -40, dy: 0 });
+  T_(`<div style="width:120px;height:6px;border-radius:3px;background:${s.acc}"></div>`, 'left:130px;top:570px;', a + 1.0, b - .35, { dx: -40, dy: 0 });
+});
+// 4 ecosystem
+T_('Satu Ekosistem', 'left:130px;top:330px;font-size:92px;', T.eco + 1.0, T.dev - .4, { cls: 'big', dx: -60, dy: 0 });
+T_('Pelbagai Inovasi', 'left:130px;top:470px;font-size:92px;', T.eco + 3.4, T.dev - .4, { cls: 'big acc', dx: -60, dy: 0 });
+T_('Satu Matlamat', 'left:130px;top:610px;font-size:104px;color:#e8c25a', T.eco + 5.8, T.dev - .4, { cls: 'big', dx: -60, dy: 0 });
+// 5 developed for
+T_('Dibangunkan untuk', 'left:0;width:1920px;text-align:center;top:140px;', T.dev + .6, T.welcome - .4, { cls: 'eyebrow' });
+T_('Hospital Mesra Ibadah', 'left:0;width:1920px;text-align:center;top:200px;font-size:96px;', T.dev + 1.2, T.welcome - .4, { cls: 'big' });
+T_('<div class="card" style="width:430px;height:430px"><img src="/shots/logo-ikn.png" style="width:330px"></div>', 'left:745px;top:350px;', T.dev + 1.9, T.welcome - .4, { sc: .12, dy: 0 });
+T_('Institut Kanser Negara', 'left:0;width:1920px;text-align:center;top:840px;font-size:60px;font-weight:800;color:#e8c25a', T.dev + 2.8, T.welcome - .4);
+// 6 welcome
+T_('Selamat Datang ke', 'left:130px;top:250px;', T.welcome + .4, T.welcome + 8, { cls: 'eyebrow' });
+T_('www.iknhmi.com', 'left:130px;top:310px;font-size:104px;', T.welcome + .9, T.welcome + 8, { cls: 'big acc', dx: -60, dy: 0 });
+['Memudahkan urusan', 'Memperkukuhkan pengurusan', 'Memperluas matlamat HMI'].forEach((txt, i) =>
+  T_(`<span class="acc">&#9679;</span>&nbsp; ${txt}`, `left:130px;top:${510 + i * 90}px;font-size:56px;font-weight:700;`, T.welcome + 2.2 + i * 1.5, T.welcome + 8, { dx: -50, dy: 0 }));
+T_('Melebar Risalah,<br><span class="gold">Menyantuni Ummah</span>', 'left:0;width:1920px;text-align:center;top:430px;font-size:104px;', T.welcome + 8.4, 91, { cls: 'big', fo: 0, fi: .9 });
+T_('<img src="/shots/logo-ikn.png" style="width:230px">', 'left:845px;top:130px;', T.welcome + 8.4, 91, { fo: 0, fi: .9, dy: 0 });
+T_('www.iknhmi.com', 'left:0;width:1920px;text-align:center;top:800px;font-size:44px;font-weight:700;color:rgba(255,255,255,.8)', T.welcome + 9.0, 91, { fo: 0, fi: .9 });
+
+// ------------------------------------------------------------------ scene state per time
+const wipeEl = document.getElementById('wipe');
+function setAcc(c) { document.documentElement.style.setProperty('--acc', c); }
+
+function layoutRing(radius, span, phoneScale, sway) {
+  ringItems.forEach((it, i) => {
+    const a = (i - 2) * span + sway;
+    it.holder.position.set(Math.sin(a) * radius, 0, Math.cos(a) * radius - radius + Math.abs(i - 2) * -.15);
+    it.holder.rotation.y = a * 0.9;
+    it.ph.scale.setScalar(phoneScale);
+    it.ph.visible = phoneScale > .02;
+  });
+}
+
+function update(t) {
+  // default visibility
+  hero.visible = false; ring.visible = false; ringGlow.visible = false; torus.visible = false;
+  let camPos = [0, 1.6, 8], look = [0, .2, 0], acc = '#2dd4bf';
+  // particles drift
+  for (let i = 0; i < N; i++) {
+    const s = seeds[i];
+    pp[i * 3] = (s[0] - .5) * 18 + Math.sin(t * .3 + s[2] * 9) * .4;
+    pp[i * 3 + 1] = ((s[1] * 9 + t * (.12 + s[2] * .2)) % 9) - 3.2;
+    pp[i * 3 + 2] = (s[2] - .5) * 10 - 1;
+  }
+  pg.attributes.position.needsUpdate = true;
+
+  const showRingPhones = (k) => ringItems.forEach((it) => (it.ph.visible = k > .02));
+
+  if (t < T.hub) { // ---- intro: only particles + emblem rings
+    torus.visible = true; torus.position.set(0, 0, 0); torus.scale.setScalar(lerp(.2, 1, ease(t / 2.5)));
+    torus.rotation.y = t * .25; torus.rotation.z = t * .1;
+    camPos = [0, 0, 9]; look = [0, 0, 0];
+  } else if (t < T.sys0) { // ---- hub: ring of laptops
+    const l = t - T.hub; ring.visible = true; ringGlow.visible = true;
+    const k = ease(l / 1.6), out = ease((l - 7.2) / .8);
+    ring.position.set(0, .15, 0); ring.scale.setScalar(lerp(.4, 1.18, k) * (1 - out * .3)); ring.visible = true;
+    layoutRing(4.6, lerp(.25, .6, k), 0, Math.sin(l * .5) * .06);
+    ringGlow.position.set(0, .2, 0); ringGlow.scale.setScalar(1.3);
+    const ang = l * .06; camPos = [Math.sin(ang) * 1.0, 1.3, 9.8]; look = [0, .2, 0]; acc = '#4fb3ff';
+    torus.visible = true; torus.position.set(0, .3, 0); torus.scale.setScalar(1.7); torus.rotation.y = t * .2;
+  } else if (t < T.eco) { // ---- single systems
+    const idx = Math.min(4, Math.floor((t - T.sys0) / T.sysLen)), l = t - T.sys0 - idx * T.sysLen, s = SYS[idx];
+    hero.visible = true; acc = s.acc;
+    heroLaptop.userData.screen.material.map = tex[s.key + '-d']; heroPhone.userData.screen.material.map = tex[s.key + '-m'];
+    heroLaptop.userData.screen.material.needsUpdate = true; heroPhone.userData.screen.material.needsUpdate = true;
+    const inK = ease(l / 1.0), outK = ease((l - (T.sysLen - .8)) / .8);
+    const dir = idx % 2 ? -1 : 1;
+    hero.position.set(2.15 + (1 - inK) * 3.4 * dir + outK * -3.4 * dir, -.35 + Math.sin(t * .9) * .03, 0);
+    hero.rotation.y = -.42 + (1 - inK) * .9 * dir - outK * .9 * dir + Math.sin(l * .45) * .09;
+    hero.rotation.x = .02;
+    heroGlow.material.color.set(s.acc);
+    camPos = [lerp(.3, 1.0, l / T.sysLen), 1.5 + Math.sin(l * .4) * .08, 6.6 - l * .04]; look = [1.6, .35, 0];
+    // diagonal wipe at the hand-over
+    const w = idx === 0 ? 0 : clamp(1 - Math.abs(l - .15) / .45);
+    wipeEl.style.opacity = w; wipeEl.style.left = lerp(-70, 120, clamp(l / .6)) + '%';
+    showRingPhones(1);
+  } else if (t < T.dev) { // ---- ecosystem convergence
+    const l = t - T.eco; ring.visible = true; ringGlow.visible = true; torus.visible = true;
+    const k = ease(l / 1.4), outK = ease((l - 9.6) / 1.4);
+    ring.position.set(lerp(0, 4.7, easeIO(l / 2)), lerp(-.2, -.1, k), 0);
+    ring.scale.setScalar(lerp(1, .8, k) * (1 - outK * .85));
+    layoutRing(lerp(4.2, 3.4, easeIO(l / 3)), lerp(.5, .42, easeIO(l / 3)), lerp(0, 1, easeIO((l - .6) / 2)), Math.sin(l * .5) * .06);
+    ringGlow.position.set(ring.position.x, .2, -1); ringGlow.scale.setScalar(1.1 + Math.sin(l * 2) * .05);
+    torus.position.set(ring.position.x, .3, -1.5); torus.scale.setScalar(1.5 * (1 - outK * .85)); torus.rotation.y = t * .25;
+    camPos = [lerp(.4, .8, l / 11), 2.0, 9.6]; look = [2.7, -.15, 0]; acc = '#e8c25a';
+    setAcc('#2dd4bf');
+  } else if (t < T.welcome) { // ---- developed for
+    const l = t - T.dev; torus.visible = true; torus.position.set(0, -.2, 0); torus.scale.setScalar(lerp(.6, 1.25, ease(l / 3)));
+    torus.rotation.y = t * .3; torus.rotation.z = Math.sin(t * .4) * .2;
+    camPos = [0, 0, 9]; look = [0, 0, 0]; acc = '#2dd4bf';
+  } else { // ---- welcome + close
+    const l = t - T.welcome; ring.visible = true; ringGlow.visible = true; torus.visible = true;
+    const fin = ease(l / 1.4), fadeEnd = ease((l - 8) / 1.0);
+    ring.position.set(4.7, -.15, 0); ring.scale.setScalar(.8 * fin * (1 - fadeEnd));
+    layoutRing(3.4, .42, 1, Math.sin(l * .5) * .06);
+    ringGlow.position.set(4.5, .2, -1); ringGlow.scale.setScalar(1.1 * fin * (1 - fadeEnd));
+    torus.position.set(4.5, .3, -1.5); torus.scale.setScalar(Math.max(.001, 1.5 * fin * (1 - fadeEnd))); torus.rotation.y = t * .25;
+    camPos = [lerp(.9, .4, l / 11), 2.0, 9.6]; look = [2.7, -.15, 0]; acc = '#2dd4bf';
+    if (l > 8) { // closing: ring recedes
+      ring.visible = ring.scale.x > .02; ringGlow.visible = ring.visible;
+    }
+  }
+  if (t < T.sys0 || t >= T.eco) wipeEl.style.opacity = 0;
+  if (!(t >= T.eco && t < T.dev)) setAcc(t >= T.sys0 && t < T.eco ? acc : '#2dd4bf');
+  camera.position.set(...camPos); camera.lookAt(...look);
+
+  // overlay
+  for (const it of items) {
+    const a = clamp((t - it.t0) / it.fi) * clamp((it.t1 - t) / it.fo);
+    const k = ease((t - it.t0) / it.fi);
+    it.d.style.opacity = t < it.t0 || t > it.t1 ? 0 : a;
+    it.d.style.transform = `translate(${(1 - k) * -it.dx * -1}px,${(1 - k) * it.dy}px) scale(${1 - (1 - k) * it.sc})`;
+  }
+  // global fade in / out
+  document.body.style.opacity = clamp(t / .6) * clamp((T.end + 1 - t) / .8) ;
+  renderer.render(scene, camera);
+}
+
+window.__ready = (async () => {
+  await Promise.all(needed.map(loadTex));
+  ringItems.forEach((it) => { it.lap.userData.screen.material.map = tex[it.s.key + '-d']; it.ph.userData.screen.material.map = tex[it.s.key + '-m']; it.lap.userData.screen.material.needsUpdate = true; it.ph.userData.screen.material.needsUpdate = true; });
+  await document.fonts.ready; update(0); return true;
+})();
+window.__setT = (t) => update(t);
+</script>
+</body></html>
