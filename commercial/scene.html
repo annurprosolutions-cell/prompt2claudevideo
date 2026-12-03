@@ -16,6 +16,7 @@
   .gold{color:#e8c25a}
   .card{background:rgba(255,255,255,.96);border-radius:48px;box-shadow:0 30px 120px rgba(0,0,0,.5),0 0 160px rgba(45,212,191,.35);display:flex;align-items:center;justify-content:center}
   .pill{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.35);border-radius:999px;padding:18px 44px;font-weight:800;backdrop-filter:blur(8px)}
+  .step{display:flex;align-items:center;gap:22px;font-size:36px;font-weight:700;white-space:nowrap}.step .num{display:inline-flex;width:56px;height:56px;border-radius:50%;align-items:center;justify-content:center;background:rgba(255,255,255,.14);font-weight:800;font-size:28px}.step.on .num{background:var(--acc);color:#06121f}
   .badge{display:inline-block;border:2px solid var(--acc);color:var(--acc);border-radius:999px;padding:8px 22px;font-weight:800;letter-spacing:.14em;font-size:24px}
   #vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
   #wipe{position:absolute;top:0;bottom:0;width:60%;left:-70%;opacity:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--acc) 55%,transparent),transparent);transform:skewX(-18deg)}
@@ -39,14 +40,19 @@ const lerp = (a, b, k) => a + (b - a) * k;
 
 // ------------------------------------------------------------------ content
 const SYS = [
-  { key: 'ezi',   acc: '#4f8ff7', name: 'e-Ziarah Ihsan', sub: 'Sistem pengurusan rekod ziarah pesakit' },
-  { key: 'nexus', acc: '#f0c85a', name: 'Nexus Ihsan',    sub: 'Sistem pengurusan rekod latihan' },
-  { key: 'surau', acc: '#2dd4bf', name: 'Surau Care HMI', sub: 'Sistem pemantauan bilik solat' },
-  { key: 'syura', acc: '#a78bfa', name: 'SyuraDocs',      sub: 'Sistem pengurusan dokumen mesyuarat' },
-  { key: 'learn', acc: '#34e0a1', name: 'LearnIhsan',     sub: 'Sistem pembelajaran HMI dalam talian' },
+  { key: 'ezi',    acc: '#4f8ff7', name: 'e-Ziarah Ihsan', sub: 'Sistem pengurusan rekod ziarah pesakit', steps: ['Papar statistik pesakit', 'Daftar rekod ziarah', 'Semak pangkalan data'] },
+  { key: 'nexus',  acc: '#f0c85a', name: 'Nexus Ihsan',    sub: 'Sistem pengurusan rekod latihan', steps: ['Pilih pendaftaran program', 'Isi maklumat peserta', 'Pendaftaran berjaya'] },
+  { key: 'surau',  acc: '#2dd4bf', name: 'Surau Care HMI', sub: 'Sistem pemantauan bilik solat', steps: ['Semak skor bilik solat', 'Hantar maklumbalas', 'Maklumbalas direkodkan'] },
+  { key: 'syura',  acc: '#a78bfa', name: 'SyuraDocs',      sub: 'Sistem pengurusan dokumen mesyuarat', steps: ['Log masuk dengan Google', 'Pilih mesyuarat', 'Semak agenda & bahan'] },
+  { key: 'learn',  acc: '#34e0a1', name: 'LearnIhsan',     sub: 'Sistem pembelajaran HMI dalam talian', steps: ['Layari portal', 'Pilih kursus', 'Mula belajar modul'] },
+  { key: 'orient', acc: '#fb923c', name: 'e-Orientasi',    sub: 'Sistem orientasi ibadah pesakit', steps: ['Senarai pesakit baharu', 'Tanda perkara orientasi', 'Orientasi selesai'] },
 ];
-const TOTAL = 6; // per brief ("6 Sistem dalam 1 portal"); only 5 are named in the brief
-const T = { intro: 0, hub: 7, sys0: 15, sysLen: 9, eco: 60, dev: 71, welcome: 79, end: 90 };
+const TOTAL = SYS.length;
+const T = { intro: 0, hub: 6, sys0: 11, sysLen: 10, eco: 71, dev: 77, welcome: 82, end: 90 };
+const STEP0 = .9, STEPL = 2.6; // step i of a system runs [STEP0 + i*STEPL, +STEPL] after its start
+const FLOW = await (await fetch('/shots/flow/flow.json')).json();
+const imgs = {};
+const loadImg = (src) => new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = src; });
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -59,13 +65,18 @@ scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 100);
 scene.add(new THREE.DirectionalLight(0xffffff, 1.4).translateX(3).translateY(5).translateZ(4));
 
-// ------------------------------------------------------------------ textures
-const loader = new THREE.TextureLoader();
-const tex = {};
-const loadTex = (n) => new Promise((res) => loader.load('/shots/' + n + '.png', (t) => {
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; tex[n] = t; res();
-}));
-const needed = [...SYS.flatMap((s) => [s.key + '-d', s.key + '-m']), 'logo-ikn'];
+
+// ------------------------------------------------------------------ textures / flow screens
+const SCR = {
+  d: { w: 1440, h: 900, c: Object.assign(document.createElement('canvas'), { width: 1440, height: 900 }) },
+  m: { w: 780, h: 1688, c: Object.assign(document.createElement('canvas'), { width: 780, height: 1688 }) },
+};
+for (const k of ['d', 'm']) { SCR[k].ctx = SCR[k].c.getContext('2d'); SCR[k].tex = new THREE.CanvasTexture(SCR[k].c); SCR[k].tex.colorSpace = THREE.SRGBColorSpace; SCR[k].tex.anisotropy = 8; }
+const stillTex = {};
+const loadAll = async () => {
+  for (const s of SYS) for (const k of ['d', 'm']) { imgs[s.key + k] = await Promise.all([0, 1, 2].map((i) => loadImg(`/shots/flow/${s.key}-${k}-${i}.png`)));
+    const t = new THREE.Texture(imgs[s.key + k][0]); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; stillTex[s.key + k] = t; }
+};
 
 // ------------------------------------------------------------------ devices
 const matBody = new THREE.MeshStandardMaterial({ color: 0x8b93a1, metalness: .9, roughness: .32 });
@@ -110,182 +121,186 @@ function shadowBlob(w, h) {
   m.rotation.x = -Math.PI / 2; m.position.y = -.01; return m;
 }
 
-// hero pair (section 2)
-const hero = new THREE.Group(); scene.add(hero);
-const heroLaptop = makeLaptop(null); const heroPhone = makePhone(null);
-heroLaptop.position.set(0, .03, 0); heroPhone.position.set(1.45, .47, .55); heroPhone.rotation.set(-.05, -.18, 0);
-hero.add(heroLaptop, heroPhone);
-const heroShadow = shadowBlob(4.5, 3); heroShadow.position.set(.6, -.011, .2); hero.add(heroShadow);
-const heroGlow = glow('rgba(255,255,255,.55)', 7); heroGlow.position.set(.6, .6, -1.2); hero.add(heroGlow);
 
-// ring (sections 1, 3, 5): all five systems
+await loadAll();
+// hero pair: laptop + phone with animated flow screens
+const hero = new THREE.Group(); scene.add(hero);
+const heroLaptop = makeLaptop(SCR.d.tex); const heroPhone = makePhone(SCR.m.tex);
+heroLaptop.position.set(0, .03, 0); heroPhone.position.set(.88, .5, .5); heroPhone.rotation.set(-.04, -.16, 0); heroPhone.scale.setScalar(1.0);
+hero.add(heroLaptop, heroPhone);
+const heroShadow = shadowBlob(5, 3.4); heroShadow.position.set(.6, -.011, .3); hero.add(heroShadow);
+const heroGlow = glow('rgba(255,255,255,.55)', 8); heroGlow.position.set(.6, .6, -1.4); hero.add(heroGlow);
+
+// arc of all systems (hub, ecosystem, welcome)
 const ring = new THREE.Group(); scene.add(ring);
-const ringItems = SYS.map((s, i) => {
-  const holder = new THREE.Group(); const lap = makeLaptop(null); const ph = makePhone(null);
+const ringItems = SYS.map((s) => {
+  const holder = new THREE.Group(); const lap = makeLaptop(stillTex[s.key + 'd']); const ph = makePhone(stillTex[s.key + 'm']);
   ph.position.set(.95, .47, .6); ph.rotation.set(-.05, -.15, 0); ph.scale.setScalar(.85);
   lap.position.y = .03; holder.add(lap, ph); ring.add(holder); return { holder, lap, ph, s };
 });
-const ringGlow = glow('rgba(80,200,255,.7)', 9); ringGlow.position.set(0, .3, 0); ringGlow.rotation.x = 0; scene.add(ringGlow);
+const ringGlow = glow('rgba(80,200,255,.7)', 9); scene.add(ringGlow);
 
-// emblem rings (sections 4, 5)
 const torus = new THREE.Group(); scene.add(torus);
 for (let i = 0; i < 3; i++) {
   const m = new THREE.Mesh(new THREE.TorusGeometry(2.2 + i * .55, .012 + i * .004, 8, 160), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xe8c25a : 0x2dd4bf, transparent: true, opacity: .28 }));
   m.rotation.x = Math.PI / 2 + i * .35; m.rotation.y = i * .6; torus.add(m);
 }
-// particles
 const N = 260; const pg = new THREE.BufferGeometry(); const pp = new Float32Array(N * 3), seeds = [];
-for (let i = 0; i < N; i++) { seeds.push([Math.random(), Math.random(), Math.random()]); }
-let s0 = 12345; const rr = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647; seeds.length = 0; for (let i = 0; i < N; i++) seeds.push([rr(), rr(), rr()]);
+let s0 = 12345; const rr = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647; for (let i = 0; i < N; i++) seeds.push([rr(), rr(), rr()]);
 pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
-const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xbfeaff, size: .035, transparent: true, opacity: .7, depthWrite: false })); scene.add(pts);
+scene.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xbfeaff, size: .035, transparent: true, opacity: .7, depthWrite: false })));
+
+// ------------------------------------------------------------------ flow screen renderer (cursor, click ripple, cross-fade)
+function arrow(ctx, x, y, sc) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.beginPath();
+  [[0, 0], [0, 26], [7, 20], [12, 32], [17, 30], [12, 19], [21, 19]].forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath();
+  ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3; ctx.fillStyle = '#fff'; ctx.fill(); ctx.shadowColor = 'transparent'; ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke(); ctx.restore();
+}
+function drawFlow(sys, l) {
+  for (const k of ['d', 'm']) {
+    const { w, h, ctx } = SCR[k], im = imgs[sys.key + k], tg = FLOW[sys.key][k], f = k === 'm' ? 2 : 1;
+    let idx = Math.floor((l - STEP0) / STEPL), u = l - STEP0 - idx * STEPL; if (idx < 0) { idx = 0; u = -1; } if (idx > 2) { idx = 2; u = 9; }
+    ctx.globalAlpha = 1; ctx.drawImage(im[idx], 0, 0, w, h);
+    if (idx < 2 && u > 2.0) { ctx.globalAlpha = clamp((u - 2.0) / .4); ctx.drawImage(im[idx + 1], 0, 0, w, h); ctx.globalAlpha = 1; }
+    const P0 = idx === 0 ? [.82, .9] : (tg[idx - 1] || [.5, .5]); const Tg = tg[idx];
+    let pos = null, al = 1;
+    if (Tg) { const m = easeIO((u - .15) / 1.35); pos = [lerp(P0[0], Tg[0], m), lerp(P0[1], Tg[1], m)]; if (idx === 0) al = clamp(u / .4); if (u < 0) al = 0; }
+    else if (idx > 0 && tg[idx - 1]) { pos = tg[idx - 1]; al = 1 - clamp((u - .2) / .5); }
+    if (!pos || al <= 0) continue;
+    const x = pos[0] * w, y = pos[1] * h;
+    if (Tg && u > 1.2 && u < 2.4) { // target highlight + click ripple
+      const hl = clamp((u - 1.2) / .3) * clamp((2.4 - u) / .4); ctx.globalAlpha = .55 * hl; ctx.lineWidth = 5 * f; ctx.strokeStyle = sys.acc; ctx.beginPath(); ctx.arc(x, y, 34 * f + Math.sin(u * 9) * 3 * f, 0, 7); ctx.stroke();
+      if (u > 1.9) { const e = clamp((u - 1.9) / .5); ctx.globalAlpha = (1 - e) * .8; ctx.fillStyle = sys.acc; ctx.beginPath(); ctx.arc(x, y, (10 + 70 * e) * f, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    ctx.globalAlpha = al; const press = Tg && u > 1.85 && u < 2.05 ? .82 : 1;
+    if (k === 'd') arrow(ctx, x, y, 1.5 * press);
+    else { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 38 * press, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  SCR.d.tex.needsUpdate = true; SCR.m.tex.needsUpdate = true;
+}
 
 // ------------------------------------------------------------------ overlay text
 const ov = document.getElementById('ov');
 const items = [];
-function T_(html, css, t0, t1, opts = {}) {
-  const d = document.createElement('div'); d.className = 't ' + (opts.cls || ''); d.style.cssText = css; d.innerHTML = html; ov.appendChild(d);
-  items.push({ d, t0, t1, fi: opts.fi ?? .6, fo: opts.fo ?? .4, dy: opts.dy ?? 36, dx: opts.dx ?? 0, sc: opts.sc ?? 0 });
+function T_(html, css, t0, t1, o = {}) {
+  const d = document.createElement('div'); d.className = 't ' + (o.cls || ''); d.style.cssText = css; d.innerHTML = html; ov.appendChild(d);
+  items.push({ d, t0, t1, fi: o.fi ?? .6, fo: o.fo ?? .4, dy: o.dy ?? 36, dx: o.dx ?? 0, sc: o.sc ?? 0, act: o.act });
 }
-// 1 intro
-T_('<img src="/shots/logo-ikn.png" style="width:340px;display:block">', 'left:790px;top:90px;', .3, 6.6, { fi: 1.1, dy: 0, sc: .15 });
-T_('Unit Hal Ehwal Islam', 'left:0;width:1920px;text-align:center;top:520px;font-size:64px;font-weight:800;', 1.6, 6.6, { cls: '' });
-T_('Institut Kanser Negara', 'left:0;width:1920px;text-align:center;top:605px;font-size:64px;font-weight:800;color:#e8c25a', 2.6, 6.6);
-T_('mempersembahkan', 'left:0;width:1920px;text-align:center;top:760px;', 4.0, 6.7, { cls: 'eyebrow' });
-// 2 hub
-T_(`<span class="acc">${TOTAL}</span> Sistem`, 'left:0;width:1920px;text-align:center;top:770px;font-size:120px;', T.hub + .4, T.hub + 7.6, { cls: 'big' });
-T_('dalam 1 Portal', 'left:0;width:1920px;text-align:center;top:905px;font-size:70px;font-weight:800;color:rgba(255,255,255,.9)', T.hub + 1.0, T.hub + 7.6);
-// 3 systems
+const C = 'left:0;width:1920px;text-align:center;';
+// intro
+T_('<img src="/shots/flow/logo-ikn.png" style="width:340px;display:block">', 'left:790px;top:90px;', .3, 5.6, { fi: 1.1, dy: 0, sc: .15 });
+T_('Unit Hal Ehwal Islam', C + 'top:520px;font-size:64px;font-weight:800;', 1.2, 5.6);
+T_('Institut Kanser Negara', C + 'top:605px;font-size:64px;font-weight:800;color:#e8c25a', 2.1, 5.6);
+T_('mempersembahkan', C + 'top:760px;', 3.4, 5.8, { cls: 'eyebrow' });
+// hub
+T_(`<span class="acc">${TOTAL}</span> Sistem`, C + 'top:770px;font-size:120px;', T.hub + .3, T.sys0 - .3, { cls: 'big' });
+T_('dalam 1 Portal', C + 'top:905px;font-size:70px;font-weight:800;color:rgba(255,255,255,.9)', T.hub + .8, T.sys0 - .3);
+// systems
 SYS.forEach((s, i) => {
   const a = T.sys0 + i * T.sysLen, b = a + T.sysLen;
-  const col = `style="--acc:${s.acc}"`;
-  T_(`<span class="badge" ${col}>SISTEM ${String(i + 1).padStart(2, '0')} / ${String(SYS.length).padStart(2, '0')}</span>`, 'left:130px;top:300px;', a + .55, b - .35, { dx: -40, dy: 0 });
-  T_(`<span style="color:${s.acc}">${s.name}</span>`, 'left:130px;top:370px;width:820px;font-size:96px;', a + .75, b - .35, { cls: 'big', dx: -60, dy: 0 });
-  T_(s.sub, 'left:130px;top:610px;width:700px;font-size:42px;font-weight:600;line-height:1.3;color:rgba(255,255,255,.88)', a + 1.15, b - .35, { dx: -40, dy: 0 });
-  T_(`<div style="width:120px;height:6px;border-radius:3px;background:${s.acc}"></div>`, 'left:130px;top:570px;', a + 1.0, b - .35, { dx: -40, dy: 0 });
+  T_(`<span class="badge" style="--acc:${s.acc}">SISTEM ${String(i + 1).padStart(2, '0')} / ${String(TOTAL).padStart(2, '0')}</span>`, 'left:130px;top:42px;', a + .4, b - .45, { dx: -40, dy: 0 });
+  T_(`<span style="color:${s.acc}">${s.name}</span>`, 'left:130px;top:92px;width:1000px;font-size:72px;', a + .55, b - .45, { cls: 'big', dx: -60, dy: 0 });
+  T_(s.sub, 'left:130px;top:186px;width:1000px;font-size:34px;font-weight:600;color:rgba(255,255,255,.9)', a + .8, b - .45, { dx: -40, dy: 0 });
+  s.steps.forEach((st, j) => T_(`<span class="num">${j + 1}</span><span>${st}</span>`, `left:${130 + j * 620}px;top:965px;--acc:${s.acc};`,
+    a + 1.0 + j * .12, b - .45, { cls: 'step', dx: 0, dy: 24, act: [a + STEP0 + j * STEPL, a + STEP0 + (j + 1) * STEPL + (j === 2 ? 5 : 0)] }));
 });
-// 4 ecosystem
-T_('Satu Ekosistem', 'left:130px;top:330px;font-size:92px;', T.eco + 1.0, T.dev - .4, { cls: 'big', dx: -60, dy: 0 });
-T_('Pelbagai Inovasi', 'left:130px;top:470px;font-size:92px;', T.eco + 3.4, T.dev - .4, { cls: 'big acc', dx: -60, dy: 0 });
-T_('Satu Matlamat', 'left:130px;top:610px;font-size:104px;color:#e8c25a', T.eco + 5.8, T.dev - .4, { cls: 'big', dx: -60, dy: 0 });
-// 5 developed for
-T_('Dibangunkan untuk', 'left:0;width:1920px;text-align:center;top:140px;', T.dev + .6, T.welcome - .4, { cls: 'eyebrow' });
-T_('Hospital Mesra Ibadah', 'left:0;width:1920px;text-align:center;top:200px;font-size:96px;', T.dev + 1.2, T.welcome - .4, { cls: 'big' });
-T_('<div class="card" style="width:430px;height:430px"><img src="/shots/logo-ikn.png" style="width:330px"></div>', 'left:745px;top:350px;', T.dev + 1.9, T.welcome - .4, { sc: .12, dy: 0 });
-T_('Institut Kanser Negara', 'left:0;width:1920px;text-align:center;top:840px;font-size:60px;font-weight:800;color:#e8c25a', T.dev + 2.8, T.welcome - .4);
-// 6 welcome
-T_('Selamat Datang ke', 'left:130px;top:250px;', T.welcome + .4, T.welcome + 8, { cls: 'eyebrow' });
-T_('www.iknhmi.com', 'left:130px;top:310px;font-size:104px;', T.welcome + .9, T.welcome + 8, { cls: 'big acc', dx: -60, dy: 0 });
+// ecosystem
+T_('Satu Ekosistem', 'left:130px;top:330px;font-size:80px;', T.eco + .5, T.dev - .4, { cls: 'big', dx: -60, dy: 0 });
+T_('Pelbagai Inovasi', 'left:130px;top:470px;font-size:80px;', T.eco + 1.9, T.dev - .4, { cls: 'big acc', dx: -60, dy: 0 });
+T_('Satu Matlamat', 'left:130px;top:610px;font-size:80px;color:#e8c25a', T.eco + 3.3, T.dev - .4, { cls: 'big', dx: -60, dy: 0 });
+// developed for
+T_('Dibangunkan untuk', C + 'top:140px;', T.dev + .3, T.welcome - .4, { cls: 'eyebrow' });
+T_('Hospital Mesra Ibadah', C + 'top:200px;font-size:96px;', T.dev + .7, T.welcome - .4, { cls: 'big' });
+T_('<div class="card" style="width:430px;height:430px"><img src="/shots/flow/logo-ikn.png" style="width:330px"></div>', 'left:745px;top:350px;', T.dev + 1.1, T.welcome - .4, { sc: .12, dy: 0 });
+T_('Institut Kanser Negara', C + 'top:840px;font-size:60px;font-weight:800;color:#e8c25a', T.dev + 1.7, T.welcome - .4);
+// welcome
+T_('Selamat Datang ke', 'left:130px;top:250px;', T.welcome + .3, T.welcome + 4.9, { cls: 'eyebrow' });
+T_('www.iknhmi.com', 'left:130px;top:310px;font-size:88px;', T.welcome + .7, T.welcome + 4.9, { cls: 'big acc', dx: -60, dy: 0 });
 ['Memudahkan urusan', 'Memperkukuhkan pengurusan', 'Memperluas matlamat HMI'].forEach((txt, i) =>
-  T_(`<span class="acc">&#9679;</span>&nbsp; ${txt}`, `left:130px;top:${510 + i * 90}px;font-size:56px;font-weight:700;`, T.welcome + 2.2 + i * 1.5, T.welcome + 8, { dx: -50, dy: 0 }));
-T_('Melebar Risalah,<br><span class="gold">Menyantuni Ummah</span>', 'left:0;width:1920px;text-align:center;top:430px;font-size:104px;', T.welcome + 8.4, 91, { cls: 'big', fo: 0, fi: .9 });
-T_('<img src="/shots/logo-ikn.png" style="width:230px">', 'left:845px;top:130px;', T.welcome + 8.4, 91, { fo: 0, fi: .9, dy: 0 });
-T_('www.iknhmi.com', 'left:0;width:1920px;text-align:center;top:800px;font-size:44px;font-weight:700;color:rgba(255,255,255,.8)', T.welcome + 9.0, 91, { fo: 0, fi: .9 });
+  T_(`<span class="acc">&#9679;</span>&nbsp; ${txt}`, `left:130px;top:${510 + i * 90}px;font-size:56px;font-weight:700;`, T.welcome + 1.5 + i * 1.0, T.welcome + 4.9, { dx: -50, dy: 0 }));
+const F0 = T.welcome + 5.3;
+T_('Melebar Risalah,<br><span class="gold">Menyantuni Ummah</span>', C + 'top:430px;font-size:104px;', F0, 91, { cls: 'big', fo: 0, fi: .9 });
+T_('<img src="/shots/flow/logo-ikn.png" style="width:230px">', 'left:845px;top:130px;', F0, 91, { fo: 0, fi: .9, dy: 0 });
+T_('www.iknhmi.com', C + 'top:800px;font-size:44px;font-weight:700;color:rgba(255,255,255,.8)', F0 + .6, 91, { fo: 0, fi: .9 });
 
 // ------------------------------------------------------------------ scene state per time
 const wipeEl = document.getElementById('wipe');
 function setAcc(c) { document.documentElement.style.setProperty('--acc', c); }
-
 function layoutRing(radius, span, phoneScale, sway) {
+  const n = ringItems.length;
   ringItems.forEach((it, i) => {
-    const a = (i - 2) * span + sway;
-    it.holder.position.set(Math.sin(a) * radius, 0, Math.cos(a) * radius - radius + Math.abs(i - 2) * -.15);
-    it.holder.rotation.y = a * 0.9;
-    it.ph.scale.setScalar(phoneScale);
-    it.ph.visible = phoneScale > .02;
+    const a = (i - (n - 1) / 2) * span + sway;
+    it.holder.position.set(Math.sin(a) * radius, 0, Math.cos(a) * radius - radius - Math.abs(i - (n - 1) / 2) * .12);
+    it.holder.rotation.y = a * .9; it.ph.scale.setScalar(phoneScale); it.ph.visible = phoneScale > .02;
   });
 }
 
 function update(t) {
-  // default visibility
   hero.visible = false; ring.visible = false; ringGlow.visible = false; torus.visible = false;
   let camPos = [0, 1.6, 8], look = [0, .2, 0], acc = '#2dd4bf';
-  // particles drift
-  for (let i = 0; i < N; i++) {
-    const s = seeds[i];
-    pp[i * 3] = (s[0] - .5) * 18 + Math.sin(t * .3 + s[2] * 9) * .4;
-    pp[i * 3 + 1] = ((s[1] * 9 + t * (.12 + s[2] * .2)) % 9) - 3.2;
-    pp[i * 3 + 2] = (s[2] - .5) * 10 - 1;
-  }
+  for (let i = 0; i < N; i++) { const s = seeds[i];
+    pp[i * 3] = (s[0] - .5) * 18 + Math.sin(t * .3 + s[2] * 9) * .4; pp[i * 3 + 1] = ((s[1] * 9 + t * (.12 + s[2] * .2)) % 9) - 3.2; pp[i * 3 + 2] = (s[2] - .5) * 10 - 1; }
   pg.attributes.position.needsUpdate = true;
 
-  const showRingPhones = (k) => ringItems.forEach((it) => (it.ph.visible = k > .02));
-
-  if (t < T.hub) { // ---- intro: only particles + emblem rings
-    torus.visible = true; torus.position.set(0, 0, 0); torus.scale.setScalar(lerp(.2, 1, ease(t / 2.5)));
-    torus.rotation.y = t * .25; torus.rotation.z = t * .1;
+  if (t < T.hub) { // intro
+    torus.visible = true; torus.position.set(0, 0, 0); torus.scale.setScalar(lerp(.2, 1, ease(t / 2.5))); torus.rotation.y = t * .25; torus.rotation.z = t * .1;
     camPos = [0, 0, 9]; look = [0, 0, 0];
-  } else if (t < T.sys0) { // ---- hub: ring of laptops
+  } else if (t < T.sys0) { // hub
     const l = t - T.hub; ring.visible = true; ringGlow.visible = true;
-    const k = ease(l / 1.6), out = ease((l - 7.2) / .8);
-    ring.position.set(0, .15, 0); ring.scale.setScalar(lerp(.4, 1.18, k) * (1 - out * .3)); ring.visible = true;
-    layoutRing(4.6, lerp(.25, .6, k), 0, Math.sin(l * .5) * .06);
-    ringGlow.position.set(0, .2, 0); ringGlow.scale.setScalar(1.3);
-    const ang = l * .06; camPos = [Math.sin(ang) * 1.0, 1.3, 9.8]; look = [0, .2, 0]; acc = '#4fb3ff';
-    torus.visible = true; torus.position.set(0, .3, 0); torus.scale.setScalar(1.7); torus.rotation.y = t * .2;
-  } else if (t < T.eco) { // ---- single systems
-    const idx = Math.min(4, Math.floor((t - T.sys0) / T.sysLen)), l = t - T.sys0 - idx * T.sysLen, s = SYS[idx];
-    hero.visible = true; acc = s.acc;
-    heroLaptop.userData.screen.material.map = tex[s.key + '-d']; heroPhone.userData.screen.material.map = tex[s.key + '-m'];
-    heroLaptop.userData.screen.material.needsUpdate = true; heroPhone.userData.screen.material.needsUpdate = true;
-    const inK = ease(l / 1.0), outK = ease((l - (T.sysLen - .8)) / .8);
-    const dir = idx % 2 ? -1 : 1;
-    hero.position.set(2.15 + (1 - inK) * 3.4 * dir + outK * -3.4 * dir, -.35 + Math.sin(t * .9) * .03, 0);
-    hero.rotation.y = -.42 + (1 - inK) * .9 * dir - outK * .9 * dir + Math.sin(l * .45) * .09;
-    hero.rotation.x = .02;
+    const k = ease(l / 1.4), out = ease((l - 4.3) / .7);
+    ring.position.set(0, .15, 0); ring.scale.setScalar(lerp(.4, 1.15, k) * (1 - out * .3));
+    layoutRing(3.9, lerp(.2, .4, k), 0, Math.sin(l * .5) * .06);
+    ringGlow.position.set(0, .2, -1); ringGlow.scale.setScalar(1.3);
+    camPos = [Math.sin(l * .06) * 1.0, 1.0, 9.8]; look = [0, .25, 0]; acc = '#4fb3ff';
+    torus.visible = true; torus.position.set(0, .3, -1); torus.scale.setScalar(1.7); torus.rotation.y = t * .2;
+  } else if (t < T.eco) { // systems with usage flow
+    const idx = Math.min(SYS.length - 1, Math.floor((t - T.sys0) / T.sysLen)), l = t - T.sys0 - idx * T.sysLen, s = SYS[idx];
+    hero.visible = true; acc = s.acc; drawFlow(s, l);
+    const inK = ease(l / .9), outK = ease((l - (T.sysLen - .8)) / .8), dir = idx % 2 ? -1 : 1;
+    hero.position.set(.1 + (1 - inK) * 3.4 * dir - outK * 3.4 * dir, .12 + Math.sin(t * .9) * .025, 0);
+    hero.rotation.y = -.3 + (1 - inK) * .9 * dir - outK * .9 * dir + Math.sin(l * .45) * .06; hero.rotation.x = .02;
     heroGlow.material.color.set(s.acc);
-    camPos = [lerp(.3, 1.0, l / T.sysLen), 1.5 + Math.sin(l * .4) * .08, 6.6 - l * .04]; look = [1.6, .35, 0];
-    // diagonal wipe at the hand-over
+    camPos = [-.05, 1.05, 3.5 - l * .012]; look = [-.1, .36, 0];
     const w = idx === 0 ? 0 : clamp(1 - Math.abs(l - .15) / .45);
     wipeEl.style.opacity = w; wipeEl.style.left = lerp(-70, 120, clamp(l / .6)) + '%';
-    showRingPhones(1);
-  } else if (t < T.dev) { // ---- ecosystem convergence
+  } else if (t < T.dev) { // ecosystem
     const l = t - T.eco; ring.visible = true; ringGlow.visible = true; torus.visible = true;
-    const k = ease(l / 1.4), outK = ease((l - 9.6) / 1.4);
-    ring.position.set(lerp(0, 4.7, easeIO(l / 2)), lerp(-.2, -.1, k), 0);
-    ring.scale.setScalar(lerp(1, .8, k) * (1 - outK * .85));
-    layoutRing(lerp(4.2, 3.4, easeIO(l / 3)), lerp(.5, .42, easeIO(l / 3)), lerp(0, 1, easeIO((l - .6) / 2)), Math.sin(l * .5) * .06);
+    const k = ease(l / 1.4), outK = ease((l - 4.6) / 1.2);
+    ring.position.set(lerp(0, 4.9, easeIO(l / 1.6)), lerp(-.2, -.1, k), 0); ring.scale.setScalar(lerp(1.1, .85, k) * (1 - outK * .85));
+    layoutRing(lerp(3.9, 3.0, easeIO(l / 2.4)), lerp(.4, .27, easeIO(l / 2.4)), lerp(0, 1, easeIO((l - .5) / 1.6)), Math.sin(l * .5) * .06);
     ringGlow.position.set(ring.position.x, .2, -1); ringGlow.scale.setScalar(1.1 + Math.sin(l * 2) * .05);
-    torus.position.set(ring.position.x, .3, -1.5); torus.scale.setScalar(1.5 * (1 - outK * .85)); torus.rotation.y = t * .25;
-    camPos = [lerp(.4, .8, l / 11), 2.0, 9.6]; look = [2.7, -.15, 0]; acc = '#e8c25a';
-    setAcc('#2dd4bf');
-  } else if (t < T.welcome) { // ---- developed for
+    torus.position.set(ring.position.x, .3, -1.5); torus.scale.setScalar(Math.max(.001, 1.5 * (1 - outK * .85))); torus.rotation.y = t * .25;
+    camPos = [lerp(.4, .8, l / 6), 2.0, 9.6]; look = [2.7, -.15, 0]; acc = '#e8c25a';
+  } else if (t < T.welcome) { // developed for
     const l = t - T.dev; torus.visible = true; torus.position.set(0, -.2, 0); torus.scale.setScalar(lerp(.6, 1.25, ease(l / 3)));
-    torus.rotation.y = t * .3; torus.rotation.z = Math.sin(t * .4) * .2;
-    camPos = [0, 0, 9]; look = [0, 0, 0]; acc = '#2dd4bf';
-  } else { // ---- welcome + close
+    torus.rotation.y = t * .3; torus.rotation.z = Math.sin(t * .4) * .2; camPos = [0, 0, 9]; look = [0, 0, 0];
+  } else { // welcome + close
     const l = t - T.welcome; ring.visible = true; ringGlow.visible = true; torus.visible = true;
-    const fin = ease(l / 1.4), fadeEnd = ease((l - 8) / 1.0);
-    ring.position.set(4.7, -.15, 0); ring.scale.setScalar(.8 * fin * (1 - fadeEnd));
-    layoutRing(3.4, .42, 1, Math.sin(l * .5) * .06);
-    ringGlow.position.set(4.5, .2, -1); ringGlow.scale.setScalar(1.1 * fin * (1 - fadeEnd));
-    torus.position.set(4.5, .3, -1.5); torus.scale.setScalar(Math.max(.001, 1.5 * fin * (1 - fadeEnd))); torus.rotation.y = t * .25;
-    camPos = [lerp(.9, .4, l / 11), 2.0, 9.6]; look = [2.7, -.15, 0]; acc = '#2dd4bf';
-    if (l > 8) { // closing: ring recedes
-      ring.visible = ring.scale.x > .02; ringGlow.visible = ring.visible;
-    }
+    const fin = ease(l / 1.2), fadeEnd = ease((l - 4.6) / .8);
+    ring.position.set(4.9, -.15, 0); ring.scale.setScalar(Math.max(.001, .85 * fin * (1 - fadeEnd)));
+    layoutRing(3.0, .27, 1, Math.sin(l * .5) * .06);
+    ringGlow.position.set(4.9, .2, -1); ringGlow.scale.setScalar(Math.max(.001, 1.1 * fin * (1 - fadeEnd)));
+    torus.position.set(4.9, .3, -1.5); torus.scale.setScalar(Math.max(.001, 1.5 * fin * (1 - fadeEnd))); torus.rotation.y = t * .25;
+    camPos = [lerp(.9, .4, l / 8), 2.0, 9.6]; look = [2.7, -.15, 0];
+    if (fadeEnd > .98) { ring.visible = false; ringGlow.visible = false; torus.visible = false; }
   }
   if (t < T.sys0 || t >= T.eco) wipeEl.style.opacity = 0;
-  if (!(t >= T.eco && t < T.dev)) setAcc(t >= T.sys0 && t < T.eco ? acc : '#2dd4bf');
+  setAcc(t >= T.sys0 && t < T.eco ? acc : '#2dd4bf');
   camera.position.set(...camPos); camera.lookAt(...look);
-
-  // overlay
   for (const it of items) {
-    const a = clamp((t - it.t0) / it.fi) * clamp((it.t1 - t) / it.fo);
-    const k = ease((t - it.t0) / it.fi);
-    it.d.style.opacity = t < it.t0 || t > it.t1 ? 0 : a;
-    it.d.style.transform = `translate(${(1 - k) * -it.dx * -1}px,${(1 - k) * it.dy}px) scale(${1 - (1 - k) * it.sc})`;
+    const a = clamp((t - it.t0) / it.fi) * clamp((it.t1 - t) / it.fo), k = ease((t - it.t0) / it.fi);
+    let op = t < it.t0 || t > it.t1 ? 0 : a;
+    if (it.act) { const on = clamp((t - it.act[0]) / .25) * clamp((it.act[1] - t) / .25); op *= lerp(.38, 1, on); it.d.classList.toggle('on', on > .6); }
+    it.d.style.opacity = op; it.d.style.transform = `translate(${(1 - k) * it.dx}px,${(1 - k) * it.dy}px) scale(${1 - (1 - k) * it.sc})`;
   }
-  // global fade in / out
-  document.body.style.opacity = clamp(t / .6) * clamp((T.end + 1 - t) / .8) ;
+  document.body.style.opacity = clamp(t / .6) * clamp((T.end + 1 - t) / .8);
   renderer.render(scene, camera);
 }
 
-window.__ready = (async () => {
-  await Promise.all(needed.map(loadTex));
-  ringItems.forEach((it) => { it.lap.userData.screen.material.map = tex[it.s.key + '-d']; it.ph.userData.screen.material.map = tex[it.s.key + '-m']; it.lap.userData.screen.material.needsUpdate = true; it.ph.userData.screen.material.needsUpdate = true; });
-  await document.fonts.ready; update(0); return true;
-})();
+window.__ready = (async () => { await document.fonts.ready; update(0); return true; })();
 window.__setT = (t) => update(t);
 </script>
-</body></html>
+</body>
+</html>

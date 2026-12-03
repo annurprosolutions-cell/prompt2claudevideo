@@ -13,7 +13,7 @@ const srv = http.createServer((q, s) => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
   p.on('pageerror', (e) => console.log('PAGEERR', e.message)); p.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
-  await p.goto(`http://localhost:${srv.address().port}/`); await p.evaluate(() => window.__ready);
+  await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.__ready, null, { timeout: 60000 }); await p.evaluate(() => window.__ready);
   const a = process.argv.slice(2);
   if (a[0] === 'preview') {
     fs.mkdirSync('preview', { recursive: true });

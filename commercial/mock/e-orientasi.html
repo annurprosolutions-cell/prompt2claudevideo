@@ -1,0 +1,48 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>e-Orientasi Ihsan</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{font-family:Inter,sans-serif}.ok{background:#16a34a;border-color:#16a34a}</style></head>
+<body class="bg-orange-50/40 text-slate-800 min-h-screen">
+<header class="bg-white border-b border-slate-200"><div class="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
+  <img src="logo-ikn.png" class="h-11 w-11 object-contain" alt="">
+  <div><div class="font-extrabold text-lg leading-tight">e-Orientasi Ihsan</div><div class="text-xs text-slate-500">Sistem Orientasi Ibadah Pesakit</div></div>
+  <div class="ml-auto h-9 w-9 rounded-full bg-orange-100 text-orange-600 font-bold text-xs flex items-center justify-center">PIC</div></div></header>
+<main class="max-w-6xl mx-auto px-4 py-6">
+<!-- view 1 -->
+<section id="v1">
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-5 shadow-sm"><h1 class="text-2xl font-extrabold">Orientasi Pesakit Hari Ini</h1><p class="text-sm text-slate-500">Pantau pesakit baharu dan status orientasi ibadah.</p></div>
+  <div class="grid grid-cols-3 gap-3 mb-5">
+    <div class="bg-white rounded-xl border-t-4 border-orange-400 p-4 shadow-sm"><div class="text-[11px] font-bold text-slate-500 uppercase">Pesakit Baharu</div><div class="text-3xl font-extrabold">12</div></div>
+    <div class="bg-white rounded-xl border-t-4 border-green-500 p-4 shadow-sm"><div class="text-[11px] font-bold text-slate-500 uppercase">Selesai</div><div class="text-3xl font-extrabold text-green-600">9</div></div>
+    <div class="bg-white rounded-xl border-t-4 border-amber-500 p-4 shadow-sm"><div class="text-[11px] font-bold text-slate-500 uppercase">Menunggu</div><div class="text-3xl font-extrabold text-amber-600">3</div></div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y">
+    <div class="p-4 flex items-center gap-3"><div class="flex-1"><div class="font-bold">PESAKIT CONTOH 01</div><div class="text-xs text-slate-500">Wad 3A &middot; Katil 12</div></div><span class="text-xs font-bold bg-amber-100 text-amber-700 rounded-full px-3 py-1">Menunggu</span><button id="start" onclick="go(2)" class="bg-orange-500 hover:bg-orange-600 text-white font-bold text-sm rounded-lg px-4 py-2">Mulakan Orientasi</button></div>
+    <div class="p-4 flex items-center gap-3"><div class="flex-1"><div class="font-bold">PESAKIT CONTOH 02</div><div class="text-xs text-slate-500">Wad 4B &middot; Katil 05</div></div><span class="text-xs font-bold bg-green-100 text-green-700 rounded-full px-3 py-1">Selesai</span></div>
+    <div class="p-4 flex items-center gap-3"><div class="flex-1"><div class="font-bold">PESAKIT CONTOH 03</div><div class="text-xs text-slate-500">Wad Paliatif &middot; Katil 02</div></div><span class="text-xs font-bold bg-green-100 text-green-700 rounded-full px-3 py-1">Selesai</span></div>
+  </div>
+</section>
+<!-- view 2 -->
+<section id="v2" class="hidden">
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 mb-5 shadow-sm"><div class="text-xs font-bold text-orange-600 uppercase tracking-wider">Orientasi Ibadah</div><h1 class="text-2xl font-extrabold">PESAKIT CONTOH 01</h1><p class="text-sm text-slate-500">Wad 3A &middot; Katil 12</p>
+    <div class="mt-3 h-2.5 bg-slate-100 rounded-full overflow-hidden"><div id="bar" class="h-full bg-orange-500 transition-all" style="width:0%"></div></div></div>
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y">
+    <label class="p-4 flex items-center gap-3 cursor-pointer"><span class="chk h-6 w-6 rounded-md border-2 border-slate-300 flex items-center justify-center text-white text-sm font-bold"></span><span class="font-semibold">Pengenalan Troli Ibadah</span></label>
+    <label class="p-4 flex items-center gap-3 cursor-pointer"><span class="chk h-6 w-6 rounded-md border-2 border-slate-300 flex items-center justify-center text-white text-sm font-bold"></span><span class="font-semibold">Kelengkapan Bersuci</span></label>
+    <label class="p-4 flex items-center gap-3 cursor-pointer"><span class="chk h-6 w-6 rounded-md border-2 border-slate-300 flex items-center justify-center text-white text-sm font-bold"></span><span class="font-semibold">Panduan Solat Pesakit</span></label>
+    <label class="p-4 flex items-center gap-3 cursor-pointer"><span class="chk h-6 w-6 rounded-md border-2 border-slate-300 flex items-center justify-center text-white text-sm font-bold"></span><span class="font-semibold">Bimbingan Ibadah Pesakit</span></label>
+  </div>
+  <button id="done" onclick="go(3)" class="mt-5 w-full bg-orange-500 text-white font-bold rounded-xl py-3">Tandakan Orientasi Selesai</button>
+</section>
+<!-- view 3 -->
+<section id="v3" class="hidden"><div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 text-center max-w-xl mx-auto mt-6">
+  <div class="mx-auto h-20 w-20 rounded-full bg-green-100 text-green-600 flex items-center justify-center text-4xl font-bold mb-4">&#10003;</div>
+  <h1 class="text-2xl font-extrabold">Orientasi Selesai</h1><p class="text-slate-500 mt-1">PESAKIT CONTOH 01 telah menerima orientasi ibadah (4/4 perkara).</p>
+  <div class="mt-5 inline-block bg-orange-50 text-orange-700 font-bold rounded-full px-5 py-2 text-sm">Rekod dihantar ke e-Ziarah Ihsan</div></div></section>
+</main>
+<script>
+function go(n){for(let i=1;i<=3;i++)document.getElementById('v'+i).classList.toggle('hidden',i!==n)}
+function upd(){const c=[...document.querySelectorAll('.chk')];const d=c.filter(x=>x.classList.contains('ok')).length;document.getElementById('bar').style.width=d/c.length*100+'%'}
+document.querySelectorAll('.chk').forEach(c=>c.parentElement.addEventListener('click',e=>{e.preventDefault();c.classList.toggle('ok');c.textContent=c.classList.contains('ok')?'✓':'';upd()}))
+</script></body></html>

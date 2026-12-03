@@ -26,11 +26,11 @@ for k in range(int(DUR / step)):
     t0 = k * step; ch = CH[int(t0 // BAR) % 4]; n = ch[k % 3] + 12 * (1 + (k // 3) % 2)
     m = (t >= t0) & (t < t0 + 1.0); tt = t[m] - t0
     arp[m] += np.sin(2 * np.pi * note(n) * tt) * np.exp(-tt * 4.5) * .05
-arp *= np.clip((t - 6) / 4, 0, 1)          # arp enters after the intro
+arp *= np.clip((t - 5) / 4, 0, 1)          # arp enters after the intro
 # soft kick pulse from the hub scene
 kick = np.zeros_like(t)
 for k in range(int(DUR / 0.8)):
-    t0 = 7 + k * 0.8
+    t0 = 6 + k * 0.8
     if t0 > 82: break
     m = (t >= t0) & (t < t0 + .35); tt = t[m] - t0
     kick[m] += np.sin(2 * np.pi * (48 + 60 * np.exp(-tt * 30)) * tt) * np.exp(-tt * 9) * .16
@@ -42,11 +42,11 @@ def whoosh(t0, d=0.9, amp=.22):
     out[m] = nz * np.sin(np.pi * tt) ** 2 * amp
     return out
 fx = np.zeros_like(t)
-for c in [7.0, 15.0, 24.0, 33.0, 42.0, 51.0, 60.0, 71.0, 79.0]:
+for c in [6.0, 11.0, 21.0, 31.0, 41.0, 51.0, 61.0, 71.0, 77.0, 82.0]:
     fx += whoosh(c - .2)
 # final swell + chime
-sw = np.zeros_like(t); m = (t >= 78) & (t < 90)
-sw[m] = np.sin(2 * np.pi * note(69) * t[m]) * (np.clip((t[m] - 78) / 9, 0, 1) ** 2) * np.clip((91 - t[m]) / 2, 0, 1) * .05
+sw = np.zeros_like(t); m = (t >= 80) & (t < 90)
+sw[m] = np.sin(2 * np.pi * note(69) * t[m]) * (np.clip((t[m] - 80) / 8, 0, 1) ** 2) * np.clip((91 - t[m]) / 2, 0, 1) * .05
 mix = pad + arp + kick + fx + sw
 mix *= np.clip(t / 2, 0, 1) * np.clip((DUR - t) / 2.5, 0, 1)
 mix = np.tanh(mix * 1.4) * .8
